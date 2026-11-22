@@ -17,7 +17,7 @@ pd.set_option('display.float_format', '{:.2f}'.format)
 # Data Entry
 # -------------------------------------------------------------------------------------------------
 file_name = "Springs.xlsx"
-data_df = pd.read_excel(file_name, sheet_name="Página1", header=0, usecols="A:J")
+data_df = pd.read_excel(file_name, sheet_name="Página1", header=0, usecols="A:J", nrows=15)  # nrows=15: lê só as molas (ignora a legenda no fim da planilha)
 data_dict = data_df.to_dict('list')  # transform xlsx data into dictionary
 
 # -------------------------------------------------------------------------------------------------
