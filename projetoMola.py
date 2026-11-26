@@ -129,6 +129,43 @@ erro_Ltot = np.sqrt(np.mean(np.square(erros_Ltot)))
 erro_m = np.sqrt(np.mean(np.square(erros_m)))
 
 # -------------------------------------------------------------------------------------------------
+# Validação externa (4 molas inéditas de outro grupo - nunca usadas no treino)
+# Divisão efetiva: 15 molas treino (79 %) / 4 molas teste externo (21 %)
+# Obs.: a dutilidade D da planilha do outro grupo veio em %, então foi dividida por 100.
+# -------------------------------------------------------------------------------------------------
+teste_externo = pd.DataFrame([
+    {'Id': 9,  'h': 1.68, 't': 4.14,  'L': 15.08, 'n': 3, 'Ltot': 26.96, 'C': 61.46,  'm': 3.3,  'rigidez': 0.0349368, 'dutilidade': 63.45590628 / 100},
+    {'Id': 26, 'h': 2.74, 't': 8.10,  'L': 40.06, 'n': 4, 'Ltot': 59.44, 'C': 136.15, 'm': 21.1, 'rigidez': 0.0225950, 'dutilidade': 73.52185090 / 100},
+    {'Id': 44, 'h': 2.65, 't': 4.10,  'L': 40.11, 'n': 4, 'Ltot': 59.52, 'C': 136.15, 'm': 11.2, 'rigidez': 0.0114315, 'dutilidade': 74.22695556 / 100},
+    {'Id': 84, 'h': 3.31, 't': 10.09, 'L': 23.14, 'n': 3, 'Ltot': 47.90, 'C': 123.36, 'm': 17.4, 'rigidez': 0.1277295, 'dutilidade': 19.50389105 / 100},
+])
+
+# Previsões dos modelos treinados apenas nas 15 molas originais
+teste_externo['k_prev'] = np.exp(modelo_k.predict(np.log(teste_externo[vars_k])))
+teste_externo['a_prev'] = modelo_a.predict(teste_externo[vars_a])
+teste_externo['C_prev'] = modelo_C.predict((teste_externo['n'] * teste_externo['h']).to_frame('n_h'))
+teste_externo['Ltot_prev'] = modelo_Ltot.predict(teste_externo[vars_Ltot])
+teste_externo['m_prev'] = np.exp(modelo_m.predict(np.log(teste_externo[vars_k])))
+
+# Erros individuais no teste externo
+teste_externo['erro_k_%'] = 100 * (teste_externo['k_prev'] - teste_externo['rigidez']) / teste_externo['rigidez']
+teste_externo['erro_a_pp'] = 100 * (teste_externo['a_prev'] - teste_externo['dutilidade'])
+
+# Métricas globais do teste externo (R² e RMSE)
+R2_k_ext = skmetrics.r2_score(teste_externo['rigidez'], teste_externo['k_prev'])
+R2_a_ext = skmetrics.r2_score(teste_externo['dutilidade'], teste_externo['a_prev'])
+R2_C_ext = skmetrics.r2_score(teste_externo['C'], teste_externo['C_prev'])
+R2_Ltot_ext = skmetrics.r2_score(teste_externo['Ltot'], teste_externo['Ltot_prev'])
+R2_m_ext = skmetrics.r2_score(teste_externo['m'], teste_externo['m_prev'])
+
+rmse_k_ext = np.sqrt(skmetrics.mean_squared_error(teste_externo['rigidez'], teste_externo['k_prev']))
+rmse_a_ext = np.sqrt(skmetrics.mean_squared_error(teste_externo['dutilidade'], teste_externo['a_prev']))
+rmse_C_ext = np.sqrt(skmetrics.mean_squared_error(teste_externo['C'], teste_externo['C_prev']))
+rmse_Ltot_ext = np.sqrt(skmetrics.mean_squared_error(teste_externo['Ltot'], teste_externo['Ltot_prev']))
+rmse_m_ext = np.sqrt(skmetrics.mean_squared_error(teste_externo['m'], teste_externo['m_prev']))
+mape_k_ext = np.mean(np.abs(teste_externo['erro_k_%']))
+
+# -------------------------------------------------------------------------------------------------
 # Geração de molas candidatas (dentro de TODOS os limites estudados)
 # -------------------------------------------------------------------------------------------------
 h_valores = np.arange(h_min, h_max + 0.01, 0.05)   # espessura do fio (mm)
@@ -194,15 +231,21 @@ print("=" * 80)
 print("                      MODELOS AJUSTADOS (REGRESSÃO LINEAR)")
 print("=" * 80)
 print(f"1) Rigidez    : k = {c0:.4f} * h^{bh:.2f} * t^{bt:.2f} / (L^{-bL:.2f} * n^{-bn:.2f})")
-print(f"                R² = {R2_k:.4f}  |  erro LOO = ±{erro_k:.4f} kgf/mm")
+print(f"                R² treino = {R2_k:.4f} | erro LOO = ±{erro_k:.4f} | R² ext = {R2_k_ext:.4f} | RMSE ext = ±{rmse_k_ext:.4f} kgf/mm")
 print(f"2) Dutilidade : a = {a0:.4f} {ah:+.4f}*h {aL:+.4f}*L")
-print(f"                R² = {R2_a:.4f}  |  erro LOO = ±{erro_a:.4f}")
+print(f"                R² treino = {R2_a:.4f} | erro LOO = ±{erro_a:.4f} | R² ext = {R2_a_ext:.4f} | RMSE ext = ±{rmse_a_ext:.4f}")
 print(f"3) Comp. (C)  : C = {k_C:.2f} * n * h")
-print(f"                R² = {R2_C:.4f}  |  erro LOO = ±{erro_C:.2f} mm")
+print(f"                R² treino = {R2_C:.4f} | erro LOO = ±{erro_C:.2f}  | R² ext = {R2_C_ext:.4f} | RMSE ext = ±{rmse_C_ext:.2f} mm")
 print(f"4) Larg. Ltot : Ltot = {l0:.2f} {lL:+.2f}*L {lh:+.2f}*h")
-print(f"                R² = {R2_Ltot:.4f}  |  erro LOO = ±{erro_Ltot:.2f} mm")
+print(f"                R² treino = {R2_Ltot:.4f} | erro LOO = ±{erro_Ltot:.2f}  | R² ext = {R2_Ltot_ext:.4f} | RMSE ext = ±{rmse_Ltot_ext:.2f} mm")
 print(f"5) Massa (m)  : modelo potência em (h, t, L, n)")
-print(f"                R² = {R2_m:.4f}  |  erro LOO = ±{erro_m:.2f} g")
+print(f"                R² treino = {R2_m:.4f} | erro LOO = ±{erro_m:.2f}  | R² ext = {R2_m_ext:.4f} | RMSE ext = ±{rmse_m_ext:.2f} g")
+
+cols_ext = ['Id', 'rigidez', 'k_prev', 'erro_k_%', 'dutilidade', 'a_prev', 'erro_a_pp']
+print("\n" + "=" * 80)
+print(f"       AFERIÇÃO EXTERNA - 4 MOLAS INÉDITAS (MAPE Rigidez = {mape_k_ext:.1f} %)")
+print("=" * 80)
+print(teste_externo[cols_ext].to_string(index=False))
 
 cols_exibir = ['h', 't', 'L', 'n', 'Ltot_prev', 'C_prev', 'm_prev', 'k_prev', 'a_prev', 'erro_total', 'Id_proximo']
 
@@ -246,5 +289,44 @@ plt.title("Projeto da Mola: Rigidez x Dutilidade", fontweight='bold', pad=12)
 plt.xlabel("Rigidez (kgf/mm)")
 plt.ylabel("Dutilidade")
 plt.legend()
+plt.tight_layout()
+plt.show()
+
+# Gráfico 2: Aferição externa (Real x Previsto - Rigidez e Dutilidade)
+fig, axes = plt.subplots(1, 2, figsize=(12, 5))
+
+# Painel 1: Rigidez Real x Prevista
+lim_k = max(data_df['rigidez'].max(), k_previsto.max(), teste_externo['rigidez'].max()) * 1.08
+axes[0].plot([0, lim_k], [0, lim_k], '--', color='#64748b', linewidth=1.2, label='Previsão ideal (y = x)')
+axes[0].scatter(data_df['rigidez'], k_previsto, color='#94a3b8', s=65, edgecolor='#334155', alpha=0.8, label='Treino (15 molas)')
+axes[0].scatter(teste_externo['rigidez'], teste_externo['k_prev'], color='#2563eb', s=95, edgecolor='black', zorder=5,
+                label=f'Teste externo (R² = {R2_k_ext:.3f})')
+for _, linha in teste_externo.iterrows():
+    axes[0].annotate(f"Id {int(linha['Id'])}", (linha['rigidez'], linha['k_prev']),
+                     textcoords="offset points", xytext=(6, -10), fontsize=8.5, fontweight='bold', color='#1e3a8a')
+axes[0].set_title("Validação Externa: Rigidez (Real x Prevista)", fontweight='bold', pad=10)
+axes[0].set_xlabel("Rigidez Real (kgf/mm)")
+axes[0].set_ylabel("Rigidez Prevista (kgf/mm)")
+axes[0].set_xlim(0, lim_k)
+axes[0].set_ylim(0, lim_k)
+axes[0].legend(fontsize=9)
+
+# Painel 2: Dutilidade Real x Prevista
+lim_a = 1.05
+axes[1].plot([0, lim_a], [0, lim_a], '--', color='#64748b', linewidth=1.2, label='Previsão ideal (y = x)')
+axes[1].scatter(data_df['dutilidade'], a_previsto, color='#94a3b8', s=65, edgecolor='#334155', alpha=0.8, label='Treino (15 molas)')
+axes[1].scatter(teste_externo['dutilidade'], teste_externo['a_prev'], color='#2563eb', s=95, edgecolor='black', zorder=5,
+                label=f'Teste externo (R² = {R2_a_ext:.3f})')
+for _, linha in teste_externo.iterrows():
+    desloc_y = 6 if int(linha['Id']) != 26 else -12
+    axes[1].annotate(f"Id {int(linha['Id'])}", (linha['dutilidade'], linha['a_prev']),
+                     textcoords="offset points", xytext=(6, desloc_y), fontsize=8.5, fontweight='bold', color='#1e3a8a')
+axes[1].set_title("Validação Externa: Dutilidade (Real x Prevista)", fontweight='bold', pad=10)
+axes[1].set_xlabel("Dutilidade Real")
+axes[1].set_ylabel("Dutilidade Prevista")
+axes[1].set_xlim(0, lim_a)
+axes[1].set_ylim(0, lim_a)
+axes[1].legend(fontsize=9)
+
 plt.tight_layout()
 plt.show()
