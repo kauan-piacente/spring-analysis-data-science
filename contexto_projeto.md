@@ -1,7 +1,7 @@
 # Contexto do Projeto – Análise de Molas Nosag (zigue-zague) em PLA impresso 3D
 
 > Documento de transferência de contexto para continuar o trabalho em outra IA.
-> Atualizado em 21/11/2026.
+> Atualizado em 27/11/2026.
 
 ## 1. Sobre o projeto
 - Projeto acadêmico do **SENAI Roberto Mange (curso CSTADS, Ciência de Dados)**.
@@ -14,7 +14,7 @@
 |---|---|
 | `Springs.xlsx` | Dados (aba "Página1", A1:J16). Na linha 19 há uma **legenda**, por isso os scripts leem com `nrows=15`. |
 | `sheetAnalysis.py` | Estatística descritiva, filtro IQR, gráficos (dentro de `if printTendency:`, que hoje está `False`) e regressão de rigidez `f(L, h, t)`. |
-| `projetoMola.py` | **Novo.** Projeto inverso: encontra h, t, L e n para atingir k = 0,055 kgf/mm e ductilidade de 35 %. |
+| `projetoMola.py` | **Atualizado.** Projeto inverso (`k = 0,07 kgf/mm`, ductilidade `20 %`), validação externa com 4 molas inéditas e gráficos. |
 | `analiseProfessor.py` | Script de referência do professor (estilo base). |
 | `linear_regression/linearRegression_1.py` | Exercício de regressão (polyfit) da aula. |
 | `requirements.txt` | Inclui agora `scikit-learn==1.9.1` e `scipy==1.18.1`. |
@@ -57,42 +57,49 @@ Variáveis: h = espessura do fio (mm), t = altura da mola (mm), L = comprimento 
 - R² (log) = 0,9760; R² (escala real) = 0,9906.
 - Molas marcadas pelo IQR dos resíduos: 43 e 107 (resíduos pequenos, de cerca de ±0,01, são os extremos do lote e não erros).
 
-### 5.2 No `projetoMola.py` (projeto inverso com todos os limites)
+### 5.2 No `projetoMola.py` (projeto inverso com todos os limites e validação externa)
 - **Limites dos parâmetros estudados:** `h`: 1,5–3,0 mm; `t`: 4,0–10,0 mm; `L` e `Ltot`: 6,0–45,0 mm; `C`: 10,0–200,0 mm; `n`: 3 a 5 espiras.
-- **Rigidez (log, com n):** `rigidez = 0,4980 · h^1,53 · t^1,06 / (L^1,53 · n^0,82)`. R² = 0,9975. Erro LOO = **±0,0043 kgf/mm**.
-- **Ductilidade (linear):** `dutilidade = 0,8922 − 0,2523·h + 0,0082·L`. R² = 0,6349. Erro LOO = **±0,1469**.
+- **Rigidez (log, com n):** `rigidez = 0,4980 · h^1,53 · t^1,06 / (L^1,53 · n^0,82)`.
+  - **Treino (15 molas):** R² = **0,9975** | erro LOO = **±0,0043 kgf/mm**.
+  - **Validação externa (4 molas inéditas):** R² = **0,9888** | RMSE = **±0,0049 kgf/mm** | MAPE = **6,5 %**.
+- **Ductilidade (linear):** `dutilidade = 0,8922 − 0,2523·h + 0,0082·L`.
+  - **Treino (15 molas):** R² = **0,6349** | erro LOO = **±0,1469** (±14,7 p.p.).
+  - **Validação externa (4 molas inéditas):** R² = **0,5950** | RMSE = **±0,1429** (±14,3 p.p.).
 - **Modelos geométricos dependentes (C, Ltot e massa m):** na geometria da mola Nosag, `C` e `Ltot` são fortemente colineares com `h`, `L` e `n` (VIF > 100), não sendo variáveis independentes de projeto:
-  - **Comprimento `C`:** `C = 13,47 · n · h` (R² = 0,9801; LOO = **±7,61 mm**).
-  - **Largura total `Ltot`:** `Ltot = −1,02 + 1,02·L + 8,10·h` (R² = 0,9946; LOO = **±1,11 mm**).
-  - **Massa `m`:** modelo de potência em `(h, t, L, n)` (R² = 0,9354; LOO = **±2,43 g**).
-- **Busca:** grade dentro dos limites (`h` 1,5–3,0 a cada 0,05; `t` 4–10 a cada 0,5; `L` 6–45 a cada 0,5; `n` 3, 4 ou 5), filtrada para respeitar `6 ≤ Ltot ≤ 45 mm` e `10 ≤ C ≤ 200 mm`. Ficam as combinações com erro combinado < 2 % nos dois alvos. **Desempate:** combinação mais próxima de uma mola já ensaiada (distância normalizada), evitando extrapolação.
+  - **Comprimento `C`:** `C = 13,47 · n · h` (R² treino = 0,9801; LOO = **±7,61 mm** | R² ext = 0,9142; RMSE ext = **±9,06 mm**).
+  - **Largura total `Ltot`:** `Ltot = −1,02 + 1,02·L + 8,10·h` (R² treino = 0,9946; LOO = **±1,11 mm** | R² ext = 0,9823; RMSE ext = **±1,77 mm**).
+  - **Massa `m`:** modelo de potência em `(h, t, L, n)` (R² treino = 0,9354; LOO = **±2,43 g** | R² ext = 0,9510; RMSE ext = **±1,49 g**).
+- **Validação externa (aferição com 4 molas inéditas de outro grupo — divisão 79 % treino / 21 % teste):**
+  - Ids **9, 26, 44 e 84** (nunca usadas no ajuste): erros de rigidez entre −9,7 % e +6,2 % (MAPE = 6,5 %); na ductilidade, erros de −4,2 p.p. (Id 9), −20,4 p.p. (Id 26), −18,8 p.p. (Id 44) e +5,3 p.p. (Id 84, `h = 3,31 mm`, real 19,5 % vs. previsto 24,8 %).
+- **Busca:** grade dentro dos limites (`h` 1,5–3,0 a cada 0,05; `t` 4–10 a cada 0,5; `L` 6–45 a cada 0,5; `n` 3, 4 ou 5), filtrada para respeitar `6 ≤ Ltot ≤ 45 mm` e `10 ≤ C ≤ 200 mm`. Quando há candidatos com erro combinado < 2 % nos dois alvos, desempata pela menor distância normalizada aos ensaios. Quando nenhum candidato atinge < 2 % nos dois alvos dentro dos limites (caso do novo alvo `0,07 / 20 %`), **prioriza atingir a rigidez (±2 %, modelo mais preciso) dentro da faixa ensaiada de `L` e minimiza o erro na ductilidade** (desempate por distância aos ensaios).
 
-## 6. Resultado: mola recomendada (alvo k = 0,055 kgf/mm e ductilidade de 35 %)
-*(A recomendação anterior `h=3,05 / t=8,5 / L=27 / n=4` foi descartada por violar `h ≤ 3,0 mm` e `Ltot ≤ 45 mm`, já que resultaria em `Ltot ≈ 51 mm`.)*
+## 6. Resultado: mola recomendada (alvo k = 0,07 kgf/mm e ductilidade de 20 %)
+*(O alvo foi atualizado de `k = 0,055 kgf/mm` e `35 %` — cuja recomendação anterior era `h=2,80 / t=5,0 / L=20,0 / n=3` — para **`k = 0,07 kgf/mm` e `20 %`**.)*
 
 | h | t | L | n | Ltot (prev.) | C (prev.) | m (prev.) |
 |---|---|---|---|---|---|---|
-| **2,80 mm** | **5,0 mm** | **20,0 mm** | **3** | **42,0 ± 1,1 mm** | **113,2 ± 7,6 mm** | **9,2 ± 2,4 g** |
+| **3,00 mm** | **4,0 mm** | **15,5 mm** | **3** | **39,1 ± 1,1 mm** | **121,3 ± 7,6 mm** | **7,4 ± 2,4 g** |
 
-- Rigidez prevista: **0,0546 ± 0,0043 kgf/mm** (erro −0,68 % do alvo). Ductilidade prevista: **35,1 ± 14,7 %** (erro +0,15 % do alvo).
-- Todos os parâmetros estão com folga dentro dos limites estudados e também dentro da faixa ensaiada em laboratório.
-- Mola ensaiada mais parecida: **Id 101** (`h=2,98 / t=5,94 / L=14,90 / n=3 / Ltot=39,22 / C=122,98`, `k=0,1183`, `a=21 %`).
-- Alternativas válidas dentro de todos os limites:
-  - `n = 4`: `h = 2,85 / t = 7,0 / L = 22,0` → `Ltot ≈ 44,5 mm`, `C ≈ 153,6 mm`, `m ≈ 14,3 g` (`k = 0,0547`, `a = 35,4 %`).
-  - `n = 5`: `h = 2,85 / t = 8,0 / L = 21,5` → `Ltot ≈ 44,0 mm`, `C ≈ 192,0 mm`, `m ≈ 17,4 g` (`k = 0,0544`, `a = 35,0 %`).
+- **Rigidez prevista:** **0,0709 ± 0,0043 kgf/mm** (alvo: `0,07 kgf/mm`; erro `+1,3 %`).
+- **Ductilidade prevista:** **26,3 ± 14,7 %** (alvo: `20 %`; +6,3 p.p. acima do alvo — dentro dos limites de projeto `h ≤ 3,0 mm` e `L ≥ 14,9 mm`, é a combinação que chega mais perto de 20 % mantendo `k` dentro de ±2 %).
+- Todos os parâmetros respeitam os limites estudados (`h` e `t` ficam exatamente nas bordas `3,00 mm` e `4,0 mm`; `L`, `Ltot` e `C` ficam com folga dentro da faixa ensaiada).
+- **Mola ensaiada mais parecida:** **Id 101** (`h=2,98 / t=5,94 / L=14,90 / n=3 / Ltot=39,22 / C=122,98`, `k=0,1183`, `a=21 %`).
+- **Alternativas válidas dentro de todos os limites (por número de espiras):**
+  - `n = 4`: `h = 3,00 / t = 5,0 / L = 15,5` → `Ltot ≈ 39,1 mm`, `C ≈ 161,7 mm`, `m ≈ 9,9 g` (`k = 0,0710`, `a = 26,3 %`).
+  - `n = 5`: `h = 2,95 / t = 6,0 / L = 15,5` → `Ltot ≈ 38,7 mm`, `C ≈ 198,8 mm`, `m ≈ 12,4 g` (`k = 0,0699`, `a = 27,6 %`).
 
 ## 7. Discussão sobre o R² baixo da ductilidade (já conversado)
-- A geometria é definida pela rigidez (confiável). A ductilidade é uma estimativa.
-- A ductilidade é uma propriedade de falha e depende de fatores da impressão que não foram medidos (adesão entre camadas, vazios, temperatura, umidade). R² entre 0,6 e 0,7 é comum nesse caso.
-- Os maiores resíduos são das molas 1 (+0,26) e 48 (+0,25), ambas de fio fino. Sem a mola 48, o erro LOO cai para 0,128 e a previsão da recomendada continua em cerca de 35 %.
-- **Perto da mola recomendada (5 molas com h ≈ 3 mm: 43, 101, 107, 113, 122), o erro local é de cerca de ±0,07**, mas o modelo superestimou a ductilidade em 4 das 5. A expectativa real é de cerca de **28 a 35 %**.
-- Texto sugerido para o relatório: o modelo de rigidez (R² = 0,998) define a geometria com segurança; o de ductilidade (R² = 0,63) explica a tendência principal, mas a ductilidade prevista de 35 % tem incerteza de cerca de ±7 pontos na região de projeto e deve ser confirmada em ensaio.
+- A geometria é definida pela rigidez (confiável: R² treino = 0,9975 e R² externo = 0,9888). A ductilidade é uma estimativa.
+- A ductilidade é uma propriedade de falha e depende de fatores da impressão que não foram medidos (adesão entre camadas, vazios, temperatura, umidade). R² entre 0,6 e 0,7 é comum nesse caso (treino = 0,6349; teste externo = 0,5950).
+- Os maiores resíduos no treino são das molas 1 (+0,26) e 48 (+0,25), ambas de fio fino. Sem a mola 48, o erro LOO cai para 0,128.
+- **Perto da mola recomendada (`h ≈ 3 mm`, molas 43, 101, 107, 113, 122), o erro local é de cerca de ±0,07**, e o modelo superestimou a ductilidade em 4 das 5 molas — comportamento confirmado também na validação externa pela mola **Id 84** (`h = 3,31 mm`, prevista 24,8 %, real 19,5 %, superestimada em +5,3 p.p.). Assim, embora o modelo preveja **26,3 %** para a mola recomendada, a expectativa real na região `h = 3,0 mm` fica próxima de **19 a 26 %**, bem aderente ao alvo de **20 %**.
+- Texto sugerido para o relatório: o modelo de rigidez (R² treino = 0,998; R² externo = 0,989) define a geometria com segurança; o de ductilidade (R² treino = 0,635; R² externo = 0,595) explica a tendência principal, mas tem incerteza local de cerca de ±7 pontos na região de projeto (`h ≈ 3 mm`, onde tende a superestimar levemente) e deve ser confirmado em ensaio.
 
 ## 8. Pendências e próximos passos
-1. **Confirmar a unidade da rigidez** (kgf/mm ou N/mm). Em conversas anteriores foi chamada de N/mm, mas o alvo de 0,055 só cai dentro dos dados se for kgf/mm. Acertar no relatório e nos títulos dos gráficos.
+1. **Confirmar a unidade da rigidez** (kgf/mm ou N/mm). Em conversas anteriores foi chamada de N/mm, mas os valores da planilha e o alvo de 0,07 só caem dentro dos dados se for kgf/mm. Acertar no relatório e nos títulos dos gráficos.
 2. **Gerar de novo o mapa de calor** (C corrigido) e conferir no texto as frases sobre a influência de C.
 3. Colocar na metodologia a nota sobre a correção do C da mola 1.
-4. Incluir no relatório uma seção de **projeto inverso / previsão** com os modelos da seção 5.2, a mola recomendada e o gráfico rigidez × ductilidade (molas ensaiadas, alvo e recomendada com barras de erro).
+4. Incluir no relatório uma seção de **projeto inverso / previsão** com os modelos da seção 5.2, a aferição externa (4 molas inéditas + gráfico real × previsto), a mola recomendada (`h=3,00 / t=4,0 / L=15,5 / n=3`) e o gráfico rigidez × ductilidade (molas ensaiadas, alvo e recomendada com barras de erro).
 5. Se possível, **imprimir e ensaiar a mola recomendada** (de preferência 3 unidades) para validar a previsão.
 6. Opcional, já oferecido: mostrar no `projetoMola.py` o erro local (h ≈ 3 mm) ou adicionar uma opção para excluir a mola 48.
 
