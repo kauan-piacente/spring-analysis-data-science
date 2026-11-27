@@ -1,7 +1,7 @@
 # Projeto de uma nova mola a partir dos modelos de Regressão Linear Multivariável
 # Objetivo: encontrar h, t, L, n (e prever Ltot, C e m) que levem a:
-#   rigidez    k = 0.055 kgf/mm
-#   dutilidade a = 35 % (0.35)
+#   rigidez    k = 0.07 kgf/mm
+#   dutilidade a = 20 % (0.20)
 # respeitando todos os limites dos parâmetros estudados:
 #   h        : 1.5 a 3.0 mm
 #   t        : 4.0 a 10.0 mm
@@ -26,8 +26,8 @@ pd.set_option('display.float_format', '{:.4f}'.format)
 # -------------------------------------------------------------------------------------------------
 data_df = pd.read_excel("Springs.xlsx", sheet_name="Página1", header=0, usecols="A:J", nrows=15)  # nrows=15: lê só as molas (ignora a legenda no fim da planilha)
 
-k_alvo = 0.055   # rigidez desejada (kgf/mm - mesma unidade da planilha)
-a_alvo = 0.35    # dutilidade desejada (35 %)
+k_alvo = 0.07    # rigidez desejada (kgf/mm - mesma unidade da planilha)
+a_alvo = 0.20    # dutilidade desejada (20 %)
 
 # Limites dos parâmetros estudados
 h_min, h_max = 1.5, 3.0
@@ -218,11 +218,29 @@ candidatos['Id_proximo'] = id_proximo
 
 # Candidatos que atingem os dois alvos com erro < 2 %, ordenados pela proximidade aos ensaios
 viaveis = candidatos[candidatos['erro_total'] < 2.0]
-melhores = viaveis.sort_values('dist_ensaio').head(10)
-melhor = melhores.iloc[0]
 
-# Melhor opção para cada número de espiras
-melhor_por_n = viaveis.loc[viaveis.groupby('n')['dist_ensaio'].idxmin()]
+if len(viaveis) > 0:
+    criterio_selecao = "erro combinado < 2 % nos dois alvos (desempate por proximidade aos ensaios)"
+    melhores = viaveis.sort_values('dist_ensaio').head(10)
+    melhor_por_n = viaveis.loc[viaveis.groupby('n')['dist_ensaio'].idxmin()]
+else:
+    # Quando nenhum candidato atinge ambos os alvos com erro < 2 % dentro dos limites:
+    # prioriza atingir a rigidez (±2 %, modelo mais preciso) dentro da faixa ensaiada de L
+    # e aproxima ao máximo a dutilidade desejada.
+    viaveis = candidatos[
+        (candidatos['erro_k_%'].abs() <= 2.0) &
+        (candidatos['L'] >= data_df['L'].min()) &
+        (candidatos['L'] <= data_df['L'].max())
+    ]
+    if len(viaveis) > 0:
+        criterio_selecao = "nenhum candidato atingiu < 2 % nos dois alvos; priorizada rigidez (±2 %) na faixa ensaiada e menor erro na dutilidade"
+    else:
+        criterio_selecao = "nenhum candidato atingiu rigidez ±2 % na faixa ensaiada; ordenado pelo menor erro combinado"
+        viaveis = candidatos
+    melhores = viaveis.sort_values(['erro_total', 'dist_ensaio']).head(10)
+    melhor_por_n = viaveis.loc[viaveis.groupby('n')['erro_total'].idxmin()]
+
+melhor = melhores.iloc[0]
 
 # -------------------------------------------------------------------------------------------------
 # Apresentação dos resultados
@@ -274,6 +292,7 @@ print(f"    m (massa estimada)     : {melhor['m_prev']:.1f} ± {erro_m:.1f} g")
 print(f"  Propriedades mecânicas previstas:")
 print(f"    Rigidez (k)            : {melhor['k_prev']:.4f} ± {erro_k:.4f} kgf/mm  (alvo: {k_alvo})")
 print(f"    Dutilidade (a)         : {melhor['a_prev'] * 100:.1f} ± {erro_a * 100:.1f} %     (alvo: {a_alvo * 100:.0f} %)")
+print(f"  Critério de seleção    : {criterio_selecao}")
 print(f"  Mola ensaiada mais parecida: Id {melhor['Id_proximo']:.0f}")
 
 # Gráfico: molas ensaiadas x alvo x mola recomendada
@@ -282,7 +301,8 @@ plt.figure(figsize=(7.5, 5))
 sb.scatterplot(data=data_df, x='rigidez', y='dutilidade', color='#94a3b8', s=80, edgecolor='black', label='Molas ensaiadas')
 for _, linha in data_df.iterrows():
     plt.annotate(int(linha['Id']), (linha['rigidez'], linha['dutilidade']), textcoords="offset points", xytext=(5, 4), fontsize=8)
-plt.scatter(k_alvo, a_alvo, marker='*', s=350, color='#dc2626', edgecolor='black', label='Alvo (k=0,055; a=35%)', zorder=5)
+label_alvo = f"Alvo (k={str(k_alvo).replace('.', ',')}; a={a_alvo * 100:.0f}%)"
+plt.scatter(k_alvo, a_alvo, marker='*', s=350, color='#dc2626', edgecolor='black', label=label_alvo, zorder=5)
 plt.errorbar(melhor['k_prev'], melhor['a_prev'], xerr=erro_k, yerr=erro_a, fmt='o', color='#2563eb',
              ecolor='#2563eb', capsize=5, markersize=9, label='Mola recomendada (± erro LOO)', zorder=4)
 plt.title("Projeto da Mola: Rigidez x Dutilidade", fontweight='bold', pad=12)
